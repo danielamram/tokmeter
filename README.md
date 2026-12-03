@@ -54,7 +54,7 @@ It prints `ctx 150k · $3.17`, using the numbers Claude Code passes on stdin (`c
 
 - green normally
 - yellow when context passes 200k
-- red with "new session?" when the session passes $25
+- red with "/handoff?" when the session passes $25, a reminder to write a handoff note and continue in a fresh session
 
 To change the thresholds, edit `WARN_CTX` and `WARN_USD` in `src/main.rs`.
 

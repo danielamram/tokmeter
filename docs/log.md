@@ -6,3 +6,4 @@
 - Made public.
 - Status line showed 0 in live sessions: Remote Control sessions write no local transcript. Switched it to read `context_window.current_usage` and `cost.total_cost_usd` from the status-line input; dropped the turn count.
 - Added MIT LICENSE; report now shortens project names using $HOME instead of a hard-coded `-Users-daniel`.
+- Red status hint now says `/handoff?`, pointing at the new `/handoff` skill (`~/.claude/skills/handoff`), which writes a vault note a fresh session continues from.

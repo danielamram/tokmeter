@@ -239,7 +239,7 @@ fn statusline() {
     let usd = si.cost.total_cost_usd;
 
     let color = if usd > WARN_USD { "31" } else if ctx > WARN_CTX { "33" } else { "32" };
-    let hint = if usd > WARN_USD { " · new session?" } else { "" };
+    let hint = if usd > WARN_USD { " · /handoff?" } else { "" };
     print!("\x1b[{color}mctx {}k · ${usd:.2}{hint}\x1b[0m", ctx / 1000);
 }
 
