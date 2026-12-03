@@ -1,0 +1,241 @@
+//! tokmeter: where Claude Code tokens go, read from ~/.claude/projects transcripts.
+//!
+//! `tokmeter [days]`      report for the last N days (default 7)
+//! `tokmeter statusline`  one-line meter for Claude Code's status line (JSON on stdin)
+//!
+//! Cost is in weighted tokens: input 1, cache read 0.1, cache write 1.25, output 5.
+
+use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+use std::{env, fs};
+
+/// A session above this many weighted tokens turns the status line red.
+/// About 3% of a typical week; the 10 sessions above it were 58% of the week to 2026-12-03.
+const WARN_COST: f64 = 10e6;
+/// Context above this turns the status line yellow (autocompact is at 300k).
+const WARN_CTX: u64 = 200_000;
+
+#[derive(Deserialize)]
+struct Line {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    #[serde(rename = "requestId")]
+    request_id: Option<String>,
+    message: Option<Msg>,
+}
+
+#[derive(Deserialize)]
+struct Msg {
+    id: Option<String>,
+    model: Option<String>,
+    usage: Option<Usage>,
+}
+
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(default)]
+struct Usage {
+    input_tokens: u64,
+    cache_read_input_tokens: u64,
+    cache_creation_input_tokens: u64,
+    output_tokens: u64,
+}
+
+impl Usage {
+    fn cost(&self) -> f64 {
+        self.input_tokens as f64
+            + 0.1 * self.cache_read_input_tokens as f64
+            + 1.25 * self.cache_creation_input_tokens as f64
+            + 5.0 * self.output_tokens as f64
+    }
+    fn context(&self) -> u64 {
+        self.input_tokens + self.cache_read_input_tokens + self.cache_creation_input_tokens
+    }
+}
+
+/// One assistant turn with usage, deduplicated by message id.
+struct Turn {
+    usage: Usage,
+    model: String,
+}
+
+/// Calls `f` for every new assistant turn in `path`; returns the first plain user message.
+fn scan(path: &Path, seen: &mut HashSet<String>, mut f: impl FnMut(Turn)) -> String {
+    let mut first = String::new();
+    let Ok(file) = fs::File::open(path) else { return first };
+    for line in BufReader::new(file).lines().map_while(Result::ok) {
+        if first.is_empty() && line.contains(r#""type":"user""#) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
+                if let Some(s) = v["message"]["content"].as_str() {
+                    if !s.starts_with('<') {
+                        first = s.chars().take(60).collect::<String>().replace('\n', " ");
+                    }
+                }
+            }
+            continue;
+        }
+        if !line.contains(r#""usage""#) {
+            continue;
+        }
+        let Ok(l) = serde_json::from_str::<Line>(&line) else { continue };
+        if l.kind.as_deref() != Some("assistant") {
+            continue;
+        }
+        let Some(m) = l.message else { continue };
+        let Some(usage) = m.usage else { continue };
+        let Some(id) = m.id.or(l.request_id) else { continue };
+        if !seen.insert(id) {
+            continue;
+        }
+        f(Turn { usage, model: m.model.unwrap_or_else(|| "?".into()) });
+    }
+    first
+}
+
+fn jsonl_files(dir: &Path, since: SystemTime, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            jsonl_files(&p, since, out);
+        } else if p.extension().is_some_and(|x| x == "jsonl")
+            && e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t > since)
+        {
+            out.push(p);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    project: String,
+    first: String,
+    cost: f64,
+    turns: u64,
+    max_ctx: u64,
+}
+
+fn report(days: u64) {
+    let root = PathBuf::from(env::var("HOME").unwrap()).join(".claude/projects");
+    let since = SystemTime::now() - Duration::from_secs(days * 86400);
+    let mut files = Vec::new();
+    jsonl_files(&root, since, &mut files);
+
+    let mut seen = HashSet::new();
+    let mut sessions: HashMap<String, Session> = HashMap::new();
+    let mut models: HashMap<String, f64> = HashMap::new();
+    let (mut t, mut sub_cost, mut big200, mut big300) = (Usage::default(), 0.0, 0.0, 0.0);
+
+    for f in &files {
+        let rel = f.strip_prefix(&root).unwrap();
+        let parts: Vec<_> = rel.iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        let is_sub = parts.iter().any(|p| p == "subagents");
+        // <project>/<sid>.jsonl or <project>/<sid>/subagents/<agent>.jsonl
+        let sid = if is_sub { parts[1].clone() } else { parts[1].trim_end_matches(".jsonl").into() };
+        let s = sessions.entry(sid).or_default();
+        s.project = parts[0].clone();
+        let first = scan(f, &mut seen, |turn| {
+            let c = turn.usage.cost();
+            let ctx = turn.usage.context();
+            s.cost += c;
+            s.turns += 1;
+            s.max_ctx = s.max_ctx.max(ctx);
+            *models.entry(turn.model).or_default() += c;
+            t.input_tokens += turn.usage.input_tokens;
+            t.cache_read_input_tokens += turn.usage.cache_read_input_tokens;
+            t.cache_creation_input_tokens += turn.usage.cache_creation_input_tokens;
+            t.output_tokens += turn.usage.output_tokens;
+            if is_sub { sub_cost += c }
+            if ctx > 200_000 { big200 += c }
+            if ctx > 300_000 { big300 += c }
+        });
+        if !is_sub && s.first.is_empty() {
+            s.first = first;
+        }
+    }
+
+    let total = t.cost();
+    if total == 0.0 {
+        println!("no usage in the last {days} days");
+        return;
+    }
+    let pct = |c: f64| 100.0 * c / total;
+    let m = |n: u64| n as f64 / 1e6;
+    println!("Last {days} days: {} sessions, {} files", sessions.len(), files.len());
+    println!("Cost: {:.0}M weighted tokens (input 1, cache read 0.1, cache write 1.25, output 5)\n", total / 1e6);
+    println!(
+        "  cache read  {:5.1}M tok  {:4.0}%\n  cache write {:5.1}M tok  {:4.0}%\n  output      {:5.1}M tok  {:4.0}%\n  input       {:5.1}M tok  {:4.0}%",
+        m(t.cache_read_input_tokens), pct(0.1 * t.cache_read_input_tokens as f64),
+        m(t.cache_creation_input_tokens), pct(1.25 * t.cache_creation_input_tokens as f64),
+        m(t.output_tokens), pct(5.0 * t.output_tokens as f64),
+        m(t.input_tokens), pct(t.input_tokens as f64),
+    );
+    println!("  subagents {:.0}%, turns over 200k context {:.0}%, over 300k {:.0}%", pct(sub_cost), pct(big200), pct(big300));
+
+    let mut by_model: Vec<_> = models.into_iter().collect();
+    by_model.sort_by(|a, b| b.1.total_cmp(&a.1));
+    println!("\nBy model");
+    for (name, c) in by_model.iter().take(6) {
+        println!("  {:5.1}%  {name}", pct(*c));
+    }
+
+    let mut by_proj: HashMap<&str, f64> = HashMap::new();
+    for s in sessions.values() {
+        *by_proj.entry(&s.project).or_default() += s.cost;
+    }
+    let mut by_proj: Vec<_> = by_proj.into_iter().collect();
+    by_proj.sort_by(|a, b| b.1.total_cmp(&a.1));
+    println!("\nBy project");
+    for (p, c) in by_proj.iter().take(8) {
+        println!("  {:5.1}%  {}", pct(*c), format!("~{}", p.strip_prefix("-Users-daniel").unwrap_or(p).replace('-', "/")));
+    }
+
+    let mut top: Vec<_> = sessions.values().collect();
+    top.sort_by(|a, b| b.cost.total_cmp(&a.cost));
+    println!("\nTop sessions");
+    for s in top.iter().take(10) {
+        println!("  {:5.1}%  {:5} turns  peak {:4}k  {}", pct(s.cost), s.turns, s.max_ctx / 1000, s.first);
+    }
+    let share = |n: usize| pct(top.iter().take(n).map(|s| s.cost).sum());
+    let p90 = top.get(top.len() / 10).map_or(0.0, |s| s.cost);
+    println!("  top 5 = {:.0}%, top 10 = {:.0}%, 90th percentile session = {:.0}M", share(5), share(10), p90 / 1e6);
+}
+
+#[derive(Deserialize)]
+struct StatusInput {
+    transcript_path: String,
+}
+
+fn statusline() {
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).ok();
+    let Ok(si) = serde_json::from_str::<StatusInput>(&input) else { return };
+    let main = PathBuf::from(&si.transcript_path);
+
+    let mut seen = HashSet::new();
+    let (mut cost, mut turns, mut ctx) = (0.0, 0u64, 0u64);
+    scan(&main, &mut seen, |t| {
+        cost += t.usage.cost();
+        turns += 1;
+        ctx = t.usage.context();
+    });
+    let mut subs = Vec::new();
+    jsonl_files(&main.with_extension("").join("subagents"), SystemTime::UNIX_EPOCH, &mut subs);
+    for f in &subs {
+        scan(f, &mut seen, |t| cost += t.usage.cost());
+    }
+
+    let color = if cost > WARN_COST { "31" } else if ctx > WARN_CTX { "33" } else { "32" };
+    let hint = if cost > WARN_COST { " · new session?" } else { "" };
+    print!("\x1b[{color}mctx {}k · {turns} turns · {:.1}M{hint}\x1b[0m", ctx / 1000, cost / 1e6);
+}
+
+fn main() {
+    match env::args().nth(1).as_deref() {
+        Some("statusline") => statusline(),
+        Some(n) => report(n.parse().expect("usage: tokmeter [days] | tokmeter statusline")),
+        None => report(7),
+    }
+}
