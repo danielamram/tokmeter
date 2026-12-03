@@ -2,6 +2,7 @@
 //!
 //! `tokmeter [days]`      report for the last N days (default 7)
 //! `tokmeter statusline`  one-line meter for Claude Code's status line (JSON on stdin)
+//!                        shows context size and the session's API-equivalent cost
 //!
 //! Cost is in weighted tokens: input 1, cache read 0.1, cache write 1.25, output 5.
 
@@ -12,9 +13,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{env, fs};
 
-/// A session above this many weighted tokens turns the status line red.
-/// About 3% of a typical week; the 10 sessions above it were 58% of the week to 2026-12-03.
-const WARN_COST: f64 = 10e6;
+/// A session above this API-equivalent cost turns the status line red. About 10M
+/// weighted tokens at Opus 5.5 prices ($4 in, $0.20 cache read, $20 out per 1M);
+/// the ten sessions above that were 58% of the week to 2026-12-03.
+const WARN_USD: f64 = 25.0;
 /// Context above this turns the status line yellow (autocompact is at 300k).
 const WARN_CTX: u64 = 200_000;
 
@@ -203,33 +205,35 @@ fn report(days: u64) {
     println!("  top 5 = {:.0}%, top 10 = {:.0}%, 90th percentile session = {:.0}M", share(5), share(10), p90 / 1e6);
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
+#[serde(default)]
 struct StatusInput {
-    transcript_path: String,
+    context_window: ContextWindow,
+    cost: Cost,
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ContextWindow {
+    current_usage: Usage,
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Cost {
+    total_cost_usd: f64,
 }
 
+/// Reads Claude Code's status-line JSON. Uses its own numbers rather than the
+/// transcript, because Remote Control sessions keep no transcript on disk.
 fn statusline() {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).ok();
-    let Ok(si) = serde_json::from_str::<StatusInput>(&input) else { return };
-    let main = PathBuf::from(&si.transcript_path);
+    let si: StatusInput = serde_json::from_str(&input).unwrap_or_default();
+    let ctx = si.context_window.current_usage.context();
+    let usd = si.cost.total_cost_usd;
 
-    let mut seen = HashSet::new();
-    let (mut cost, mut turns, mut ctx) = (0.0, 0u64, 0u64);
-    scan(&main, &mut seen, |t| {
-        cost += t.usage.cost();
-        turns += 1;
-        ctx = t.usage.context();
-    });
-    let mut subs = Vec::new();
-    jsonl_files(&main.with_extension("").join("subagents"), SystemTime::UNIX_EPOCH, &mut subs);
-    for f in &subs {
-        scan(f, &mut seen, |t| cost += t.usage.cost());
-    }
-
-    let color = if cost > WARN_COST { "31" } else if ctx > WARN_CTX { "33" } else { "32" };
-    let hint = if cost > WARN_COST { " · new session?" } else { "" };
-    print!("\x1b[{color}mctx {}k · {turns} turns · {:.1}M{hint}\x1b[0m", ctx / 1000, cost / 1e6);
+    let color = if usd > WARN_USD { "31" } else if ctx > WARN_CTX { "33" } else { "32" };
+    let hint = if usd > WARN_USD { " · new session?" } else { "" };
+    print!("\x1b[{color}mctx {}k · ${usd:.2}{hint}\x1b[0m", ctx / 1000);
 }
 
 fn main() {

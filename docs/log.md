@@ -4,3 +4,4 @@
 - Built from the Python token analysis in the same session. Report matches it (295M weighted tokens over 7 days, cache reads 65%). Status line takes 40 ms on an 83 MB transcript. Set as `statusLine` in `~/.claude/settings.json`.
 - Pushed to public repo github.com/danielamram/tokmeter.
 - Made public.
+- Status line showed 0 in live sessions: Remote Control sessions write no local transcript. Switched it to read `context_window.current_usage` and `cost.total_cost_usd` from the status-line input; dropped the turn count.
