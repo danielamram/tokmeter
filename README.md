@@ -61,4 +61,8 @@ To change the thresholds, edit `WARN_CTX` and `WARN_USD` in `src/main.rs`.
 ## Limits
 
 - The report only sees sessions that write a transcript to `~/.claude/projects`. Remote Control sessions don't, so they are missing from it. The status line still works for them.
-- Project names in the report are trimmed for one home folder (`-Users-daniel`). Elsewhere they show in full.
+- Project names are rebuilt from Claude Code's folder names, in which `/` and `.` both became `-`. A name with a real `-` or `.` in it shows as `/`. For example, `~/.claude-mem` shows as `~//claude/mem`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

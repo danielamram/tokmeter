@@ -2,6 +2,9 @@
 name = "tokmeter"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+description = "Where Claude Code tokens go: spend report and per-session status line"
+repository = "https://github.com/danielamram/tokmeter"
 
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }

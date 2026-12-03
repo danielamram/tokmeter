@@ -120,7 +120,10 @@ struct Session {
 }
 
 fn report(days: u64) {
-    let root = PathBuf::from(env::var("HOME").unwrap()).join(".claude/projects");
+    let home = env::var("HOME").unwrap();
+    let root = PathBuf::from(&home).join(".claude/projects");
+    // Claude Code names project folders after the path with '/' and '.' as '-'.
+    let home_dir = home.replace(['/', '.'], "-");
     let since = SystemTime::now() - Duration::from_secs(days * 86400);
     let mut files = Vec::new();
     jsonl_files(&root, since, &mut files);
@@ -191,7 +194,11 @@ fn report(days: u64) {
     by_proj.sort_by(|a, b| b.1.total_cmp(&a.1));
     println!("\nBy project");
     for (p, c) in by_proj.iter().take(8) {
-        println!("  {:5.1}%  {}", pct(*c), format!("~{}", p.strip_prefix("-Users-daniel").unwrap_or(p).replace('-', "/")));
+        let name = match p.strip_prefix(home_dir.as_str()) {
+            Some(rest) => format!("~{}", rest.replace('-', "/")),
+            None => p.replace('-', "/"),
+        };
+        println!("  {:5.1}%  {name}", pct(*c));
     }
 
     let mut top: Vec<_> = sessions.values().collect();
