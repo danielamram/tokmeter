@@ -19,6 +19,9 @@ use std::{env, fs};
 const WARN_USD: f64 = 25.0;
 /// Context above this turns the status line yellow (autocompact is at 300k).
 const WARN_CTX: u64 = 200_000;
+/// Plan usage (5h or 7d) above these turns the bars amber, then rose.
+const WARN_PLAN: f64 = 80.0;
+const WARN_PLAN_HIGH: f64 = 95.0;
 
 #[derive(Deserialize)]
 struct Line {
@@ -255,20 +258,45 @@ fn statusline() {
     let ctx = si.context_window.current_usage.context();
     let usd = si.cost.total_cost_usd;
 
-    let color = if usd > WARN_USD { "31" } else if ctx > WARN_CTX { "33" } else { "32" };
-    let hint = if usd > WARN_USD { " · /handoff?" } else { "" };
+    let plan = si.rate_limits.as_ref().map_or(0.0, |r| r.five_hour.used_percentage.max(r.seven_day.used_percentage));
+
+    // Soft truecolor: grey text, only the bar fill carries the state.
+    let fill = if usd > WARN_USD || plan > WARN_PLAN_HIGH {
+        ROSE
+    } else if ctx > WARN_CTX || plan > WARN_PLAN {
+        AMBER
+    } else {
+        SAGE
+    };
+    let sep = format!(" \x1b[38;2;{DIM}m·\x1b[38;2;{TEXT}m ");
+    let hint = if usd > WARN_USD { format!("{sep}\x1b[38;2;{ROSE}m/handoff?") } else { String::new() };
     let model = &si.model.display_name;
-    let plan = si.rate_limits.map_or(String::new(), |r| {
-        format!(" · 5h {} · 7d {}", bar(r.five_hour.used_percentage), bar(r.seven_day.used_percentage))
+    let bars = si.rate_limits.map_or(String::new(), |r| {
+        format!(
+            "{sep}5h {}{sep}7d {}",
+            bar(r.five_hour.used_percentage, fill),
+            bar(r.seven_day.used_percentage, fill)
+        )
     });
-    print!("\x1b[{color}m{model} · ctx {}k · ${usd:.2}{plan}{hint}\x1b[0m", ctx / 1000);
+    print!("\x1b[38;2;{TEXT}m{model}{sep}ctx {}k{sep}${usd:.2}{bars}{hint}\x1b[0m", ctx / 1000);
 }
 
-/// A 10-cell bar, half cells for in-between values: 36% -> ███▌░░░░░░
-fn bar(pct: f64) -> String {
+const TEXT: &str = "150;150;150"; // soft grey, about 60%
+const DIM: &str = "90;90;90"; // separators and the empty part of a bar
+const SAGE: &str = "143;175;143";
+const AMBER: &str = "212;166;90";
+const ROSE: &str = "201;138;138";
+
+/// A 10-cell thin line, half cells for in-between values: 36% -> ━━━╸──────
+fn bar(pct: f64, fill: &str) -> String {
     let halves = (pct.clamp(0.0, 100.0) / 5.0).round() as usize;
     let (full, half) = (halves / 2, halves % 2);
-    "█".repeat(full) + &"▌".repeat(half) + &"░".repeat(10 - full - half)
+    format!(
+        "\x1b[38;2;{fill}m{}{}\x1b[38;2;{DIM}m{}\x1b[38;2;{TEXT}m",
+        "━".repeat(full),
+        "╸".repeat(half),
+        "─".repeat(10 - full - half)
+    )
 }
 
 fn main() {

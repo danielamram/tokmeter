@@ -12,3 +12,4 @@
 - Status line now starts with the model name (`Opus 5.5 · ctx 64k · $0.59`). Checked "wrong data" against transcripts: context and cost match Claude Code's input. Remote Control sessions now do write transcripts.
 - Status line adds plan usage from `rate_limits` (`· 5h 36% · 7d 26%`), shown only when Claude Code sends it (subscriptions). The dollar figure stays: it is API list price, not what the Max plan bills.
 - Plan usage now drawn as 10-cell bars with half cells (`5h ███▌░░░░░░ · 7d ██▌░░░░░░░`) instead of percentages.
+- Gentler status line: soft grey text, thin-line bars (`━━━╸──────`), colour only on the bar fill (sage, amber, rose).
