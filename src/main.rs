@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{env, fs};
 
-/// A session above this API-equivalent cost turns the status line red. About 10M
-/// weighted tokens at Opus 5.5 prices ($4 in, $0.20 cache read, $20 out per 1M);
-/// the ten sessions above that were 58% of the week to 2026-12-03.
+/// A session above this API-equivalent cost turns the status line red. About 6M
+/// weighted tokens at Opus 5.5 prices ($4 in, $0.40 cache read, $5 cache write,
+/// $20 out per 1M); the ten largest sessions were 58% of the week to 2026-12-03.
 const WARN_USD: f64 = 25.0;
 /// Context above this turns the status line yellow (autocompact is at 300k).
 const WARN_CTX: u64 = 200_000;
@@ -250,7 +250,7 @@ struct Cost {
 }
 
 /// Reads Claude Code's status-line JSON. Uses its own numbers rather than the
-/// transcript, because Remote Control sessions keep no transcript on disk.
+/// transcript: they match it, and rereading a large transcript on every render is slow.
 fn statusline() {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).ok();

@@ -13,3 +13,4 @@
 - Status line adds plan usage from `rate_limits` (`· 5h 36% · 7d 26%`), shown only when Claude Code sends it (subscriptions). The dollar figure stays: it is API list price, not what the Max plan bills.
 - Plan usage now drawn as 10-cell bars with half cells (`5h ███▌░░░░░░ · 7d ██▌░░░░░░░`) instead of percentages.
 - Gentler status line: soft grey text, thin-line bars (`━━━╸──────`), colour only on the bar fill (sage, amber, rose).
+- Notes corrected: Opus cache read is $0.40/1M (the $25 red line is about 6M weighted tokens, not 10M); Remote Control sessions now write transcripts.
