@@ -232,6 +232,7 @@ struct RateLimits {
 #[derive(Deserialize)]
 struct Window {
     used_percentage: f64,
+    resets_at: u64,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -242,6 +243,8 @@ struct Model {
 #[serde(default)]
 struct ContextWindow {
     current_usage: Usage,
+    /// Share of the window before autocompact, as Claude Code computes it.
+    used_percentage: f64,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -273,12 +276,13 @@ fn statusline() {
     let model = &si.model.display_name;
     let bars = si.rate_limits.map_or(String::new(), |r| {
         format!(
-            "{sep}5h {}{sep}7d {}",
+            "{sep}5h {} {}{sep}7d {}",
             bar(r.five_hour.used_percentage, fill),
+            left(r.five_hour.resets_at),
             bar(r.seven_day.used_percentage, fill)
         )
     });
-    print!("\x1b[38;2;{TEXT}m{model}{sep}ctx {}k{sep}${usd:.2}{bars}{hint}\x1b[0m", ctx / 1000);
+    print!("\x1b[38;2;{TEXT}m{model}{sep}ctx {}{sep}${usd:.2}{bars}{hint}\x1b[0m", bar(si.context_window.used_percentage, fill));
 }
 
 const TEXT: &str = "150;150;150"; // soft grey, about 60%
@@ -286,6 +290,13 @@ const DIM: &str = "90;90;90"; // separators and the empty part of a bar
 const SAGE: &str = "143;175;143";
 const AMBER: &str = "212;166;90";
 const ROSE: &str = "201;138;138";
+
+/// Time until a plan window resets: 2h40, or 40m under an hour.
+fn left(resets_at: u64) -> String {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let m = resets_at.saturating_sub(now) / 60;
+    if m >= 60 { format!("{}h{:02}", m / 60, m % 60) } else { format!("{m}m") }
+}
 
 /// A 10-cell thin line, half cells for in-between values: 36% -> ━━━╸──────
 fn bar(pct: f64, fill: &str) -> String {

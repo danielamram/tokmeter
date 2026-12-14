@@ -14,3 +14,4 @@
 - Plan usage now drawn as 10-cell bars with half cells (`5h ███▌░░░░░░ · 7d ██▌░░░░░░░`) instead of percentages.
 - Gentler status line: soft grey text, thin-line bars (`━━━╸──────`), colour only on the bar fill (sage, amber, rose).
 - Notes corrected: Opus cache read is $0.40/1M (the $25 red line is about 6M weighted tokens, not 10M); Remote Control sessions now write transcripts.
+- Context shown as a bar of `context_window.used_percentage` (Claude Code's share before autocompact, which is now `auto`, about 400k) instead of `ctx 71k`; 5h bar followed by time to reset (`2h40`, `40m`). Ideas from ccstatusline and ccusage.
