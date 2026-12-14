@@ -2,7 +2,7 @@
 //!
 //! `tokmeter [days]`      report for the last N days (default 7)
 //! `tokmeter statusline`  one-line meter for Claude Code's status line (JSON on stdin)
-//!                        shows model, context size and the session's API-equivalent cost
+//!                        shows model, context size, plan usage (5h, 7d) and the session's API-equivalent cost
 //!
 //! Cost is in weighted tokens: input 1, cache read 0.1, cache write 1.25, output 5.
 
@@ -218,6 +218,17 @@ struct StatusInput {
     context_window: ContextWindow,
     cost: Cost,
     model: Model,
+    rate_limits: Option<RateLimits>,
+}
+/// Plan usage, sent only on a subscription (Pro/Max).
+#[derive(Deserialize)]
+struct RateLimits {
+    five_hour: Window,
+    seven_day: Window,
+}
+#[derive(Deserialize)]
+struct Window {
+    used_percentage: f64,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -247,7 +258,10 @@ fn statusline() {
     let color = if usd > WARN_USD { "31" } else if ctx > WARN_CTX { "33" } else { "32" };
     let hint = if usd > WARN_USD { " · /handoff?" } else { "" };
     let model = &si.model.display_name;
-    print!("\x1b[{color}m{model} · ctx {}k · ${usd:.2}{hint}\x1b[0m", ctx / 1000);
+    let plan = si.rate_limits.map_or(String::new(), |r| {
+        format!(" · 5h {:.0}% · 7d {:.0}%", r.five_hour.used_percentage, r.seven_day.used_percentage)
+    });
+    print!("\x1b[{color}m{model} · ctx {}k · ${usd:.2}{plan}{hint}\x1b[0m", ctx / 1000);
 }
 
 fn main() {
