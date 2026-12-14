@@ -2,7 +2,7 @@
 //!
 //! `tokmeter [days]`      report for the last N days (default 7)
 //! `tokmeter statusline`  one-line meter for Claude Code's status line (JSON on stdin)
-//!                        shows context size and the session's API-equivalent cost
+//!                        shows model, context size and the session's API-equivalent cost
 //!
 //! Cost is in weighted tokens: input 1, cache read 0.1, cache write 1.25, output 5.
 
@@ -217,6 +217,12 @@ fn report(days: u64) {
 struct StatusInput {
     context_window: ContextWindow,
     cost: Cost,
+    model: Model,
+}
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Model {
+    display_name: String,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -240,7 +246,8 @@ fn statusline() {
 
     let color = if usd > WARN_USD { "31" } else if ctx > WARN_CTX { "33" } else { "32" };
     let hint = if usd > WARN_USD { " · /handoff?" } else { "" };
-    print!("\x1b[{color}mctx {}k · ${usd:.2}{hint}\x1b[0m", ctx / 1000);
+    let model = &si.model.display_name;
+    print!("\x1b[{color}m{model} · ctx {}k · ${usd:.2}{hint}\x1b[0m", ctx / 1000);
 }
 
 fn main() {

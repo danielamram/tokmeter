@@ -7,3 +7,6 @@
 - Status line showed 0 in live sessions: Remote Control sessions write no local transcript. Switched it to read `context_window.current_usage` and `cost.total_cost_usd` from the status-line input; dropped the turn count.
 - Added MIT LICENSE; report now shortens project names using $HOME instead of a hard-coded `-Users-daniel`.
 - Red status hint now says `/handoff?`, pointing at the new `/handoff` skill (`~/.claude/skills/handoff`), which writes a vault note a fresh session continues from.
+
+## 2026-12-14
+- Status line now starts with the model name (`Opus 5.5 · ctx 64k · $0.59`). Checked "wrong data" against transcripts: context and cost match Claude Code's input. Remote Control sessions now do write transcripts.
