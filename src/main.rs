@@ -259,9 +259,16 @@ fn statusline() {
     let hint = if usd > WARN_USD { " · /handoff?" } else { "" };
     let model = &si.model.display_name;
     let plan = si.rate_limits.map_or(String::new(), |r| {
-        format!(" · 5h {:.0}% · 7d {:.0}%", r.five_hour.used_percentage, r.seven_day.used_percentage)
+        format!(" · 5h {} · 7d {}", bar(r.five_hour.used_percentage), bar(r.seven_day.used_percentage))
     });
     print!("\x1b[{color}m{model} · ctx {}k · ${usd:.2}{plan}{hint}\x1b[0m", ctx / 1000);
+}
+
+/// A 10-cell bar, half cells for in-between values: 36% -> ███▌░░░░░░
+fn bar(pct: f64) -> String {
+    let halves = (pct.clamp(0.0, 100.0) / 5.0).round() as usize;
+    let (full, half) = (halves / 2, halves % 2);
+    "█".repeat(full) + &"▌".repeat(half) + &"░".repeat(10 - full - half)
 }
 
 fn main() {

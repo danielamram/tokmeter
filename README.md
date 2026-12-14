@@ -3,7 +3,7 @@
 Shows where your Claude Code tokens go. It has two parts:
 
 - **A report** built from the session transcripts in `~/.claude/projects`. It shows the share of cost by token kind, by model and by project, and lists your most expensive sessions.
-- **A status line** for Claude Code that shows the model, the current session's context size, its cost at API prices and the plan's 5-hour and 7-day usage. It turns red when a session has grown big enough that starting a new one would likely be cheaper.
+- **A status line** for Claude Code that shows the model, the current session's context size, its cost at API prices and the plan's 5-hour and 7-day usage as bars. It turns red when a session has grown big enough that starting a new one would likely be cheaper.
 
 ## Install
 
