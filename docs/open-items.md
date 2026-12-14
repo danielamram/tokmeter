@@ -1,3 +1,3 @@
 # Open items
 
-- The $25 red threshold is a first guess; check after a week whether it fires too often or too late.
+- The handoff trigger (context 50%, $25 backstop) is new on 2026-12-14; check after a week whether `/handoff?` shows too often or too late.

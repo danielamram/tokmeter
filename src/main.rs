@@ -13,12 +13,15 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{env, fs};
 
-/// A session above this API-equivalent cost turns the status line red. About 6M
-/// weighted tokens at Opus 5.5 prices ($4 in, $0.40 cache read, $5 cache write,
-/// $20 out per 1M); the ten largest sessions were 58% of the week to 2026-12-03.
+/// Context (share of the window before autocompact, about 400k) above this turns
+/// the bars rose with "/handoff?": every turn rereads the whole context, and 63% of
+/// the week to 2026-12-03 was spent on turns over 200k. Amber from WARN_CTX.
+const HANDOFF_CTX: f64 = 50.0;
+const WARN_CTX: f64 = 40.0;
+/// Backstop: a session above this API-equivalent cost also suggests a handoff.
+/// About 6M weighted tokens at Opus 5.5 prices ($4 in, $0.40 cache read, $5 cache
+/// write, $20 out per 1M).
 const WARN_USD: f64 = 25.0;
-/// Context above this turns the status line yellow (autocompact is at 300k).
-const WARN_CTX: u64 = 200_000;
 /// Plan usage (5h or 7d) above these turns the bars amber, then rose.
 const WARN_PLAN: f64 = 80.0;
 const WARN_PLAN_HIGH: f64 = 95.0;
@@ -242,7 +245,6 @@ struct Model {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct ContextWindow {
-    current_usage: Usage,
     /// Share of the window before autocompact, as Claude Code computes it.
     used_percentage: f64,
 }
@@ -258,13 +260,14 @@ fn statusline() {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).ok();
     let si: StatusInput = serde_json::from_str(&input).unwrap_or_default();
-    let ctx = si.context_window.current_usage.context();
+    let ctx = si.context_window.used_percentage;
     let usd = si.cost.total_cost_usd;
 
     let plan = si.rate_limits.as_ref().map_or(0.0, |r| r.five_hour.used_percentage.max(r.seven_day.used_percentage));
 
     // Soft truecolor: grey text, only the bar fill carries the state.
-    let fill = if usd > WARN_USD || plan > WARN_PLAN_HIGH {
+    let handoff = ctx > HANDOFF_CTX || usd > WARN_USD;
+    let fill = if handoff || plan > WARN_PLAN_HIGH {
         ROSE
     } else if ctx > WARN_CTX || plan > WARN_PLAN {
         AMBER
@@ -272,7 +275,7 @@ fn statusline() {
         SAGE
     };
     // Two groups, session then plan: 2 spaces inside a group, 4 between.
-    let hint = if usd > WARN_USD { format!("    \x1b[38;2;{ROSE}m/handoff?") } else { String::new() };
+    let hint = if handoff { format!("    \x1b[38;2;{ROSE}m/handoff?") } else { String::new() };
     let model = &si.model.display_name;
     let plan = si.rate_limits.map_or(String::new(), |r| {
         format!(
@@ -282,7 +285,7 @@ fn statusline() {
             bar(r.seven_day.used_percentage, fill)
         )
     });
-    let ctx = bar(si.context_window.used_percentage, fill);
+    let ctx = bar(ctx, fill);
     print!("\x1b[38;2;{TEXT}m{model}  {ctx}  \x1b[38;2;{DIM}m${usd:.2}\x1b[38;2;{TEXT}m{plan}{hint}\x1b[0m");
 }
 

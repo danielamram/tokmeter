@@ -17,3 +17,4 @@
 - Context shown as a bar of `context_window.used_percentage` (Claude Code's share before autocompact, which is now `auto`, about 400k) instead of `ctx 71k`; 5h bar followed by time to reset (`2h40`, `40m`). Ideas from ccstatusline and ccusage.
 - Relayout: `Opus 5.5  ━╸────  $2.16    5h ━━╸─── ↻56m  7d ━╸────`. No `·` separators, 6-cell bars, dim cost.
 - Reset time reads `51m left`; the `↻` mark looked like a bug.
+- Handoff trigger switched to context 50% ($25 kept as backstop); amber at context 40%. Status line no longer uses `current_usage`.

@@ -3,7 +3,7 @@
 Shows where your Claude Code tokens go. It has two parts:
 
 - **A report** built from the session transcripts in `~/.claude/projects`. It shows the share of cost by token kind, by model and by project, and lists your most expensive sessions.
-- **A status line** for Claude Code that shows the model, how full the context is before autocompact, the session's cost at API prices, and the plan's 5-hour and 7-day usage as thin bars, with the time left until the 5-hour window resets. It turns red when a session has grown big enough that starting a new one would likely be cheaper.
+- **A status line** for Claude Code that shows the model, how full the context is before autocompact, the session's cost at API prices, and the plan's 5-hour and 7-day usage as thin bars, with the time left until the 5-hour window resets. It suggests a handoff when the context is half full, the point where starting a fresh session is usually cheaper.
 
 ## Install
 
@@ -50,11 +50,11 @@ Add this to `~/.claude/settings.json`:
 "statusLine": { "type": "command", "command": "~/.cargo/bin/tokmeter statusline" }
 ```
 
-It prints `ctx 150k · $3.17`, using the numbers Claude Code passes on stdin (`context_window.current_usage` and `cost.total_cost_usd`):
+It prints `Opus 5.5  ━╸────  $2.16    5h ━━╸─── 51m left  7d ━╸────`, using the numbers Claude Code passes on stdin (`context_window.used_percentage`, `cost.total_cost_usd` and `rate_limits`). Text is soft grey; the bar fill carries the state:
 
-- green normally
-- yellow when context passes 200k
-- red with "/handoff?" when the session passes $25, a reminder to write a handoff note and continue in a fresh session
+- sage normally
+- amber when context passes 40% or plan usage passes 80%
+- rose with "/handoff?" when context passes 50% (or, as a backstop, the session passes $25 at API prices), a reminder to write a handoff note and continue in a fresh session; rose without the hint when plan usage passes 95%
 
 To change the thresholds, edit `WARN_CTX` and `WARN_USD` in `src/main.rs`.
 
