@@ -276,7 +276,7 @@ fn statusline() {
     let model = &si.model.display_name;
     let plan = si.rate_limits.map_or(String::new(), |r| {
         format!(
-            "    5h {} \x1b[38;2;{DIM}m↻\x1b[38;2;{TEXT}m{}  7d {}",
+            "    5h {} {} \x1b[38;2;{DIM}mleft\x1b[38;2;{TEXT}m  7d {}",
             bar(r.five_hour.used_percentage, fill),
             left(r.five_hour.resets_at),
             bar(r.seven_day.used_percentage, fill)
@@ -287,7 +287,7 @@ fn statusline() {
 }
 
 const TEXT: &str = "150;150;150"; // soft grey, about 60%
-const DIM: &str = "90;90;90"; // the cost, the reset mark and the empty part of a bar
+const DIM: &str = "90;90;90"; // the cost, "left" and the empty part of a bar
 const SAGE: &str = "143;175;143";
 const AMBER: &str = "212;166;90";
 const ROSE: &str = "201;138;138";
