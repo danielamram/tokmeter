@@ -271,22 +271,23 @@ fn statusline() {
     } else {
         SAGE
     };
-    let sep = format!(" \x1b[38;2;{DIM}m·\x1b[38;2;{TEXT}m ");
-    let hint = if usd > WARN_USD { format!("{sep}\x1b[38;2;{ROSE}m/handoff?") } else { String::new() };
+    // Two groups, session then plan: 2 spaces inside a group, 4 between.
+    let hint = if usd > WARN_USD { format!("    \x1b[38;2;{ROSE}m/handoff?") } else { String::new() };
     let model = &si.model.display_name;
-    let bars = si.rate_limits.map_or(String::new(), |r| {
+    let plan = si.rate_limits.map_or(String::new(), |r| {
         format!(
-            "{sep}5h {} {}{sep}7d {}",
+            "    5h {} \x1b[38;2;{DIM}m↻\x1b[38;2;{TEXT}m{}  7d {}",
             bar(r.five_hour.used_percentage, fill),
             left(r.five_hour.resets_at),
             bar(r.seven_day.used_percentage, fill)
         )
     });
-    print!("\x1b[38;2;{TEXT}m{model}{sep}ctx {}{sep}${usd:.2}{bars}{hint}\x1b[0m", bar(si.context_window.used_percentage, fill));
+    let ctx = bar(si.context_window.used_percentage, fill);
+    print!("\x1b[38;2;{TEXT}m{model}  {ctx}  \x1b[38;2;{DIM}m${usd:.2}\x1b[38;2;{TEXT}m{plan}{hint}\x1b[0m");
 }
 
 const TEXT: &str = "150;150;150"; // soft grey, about 60%
-const DIM: &str = "90;90;90"; // separators and the empty part of a bar
+const DIM: &str = "90;90;90"; // the cost, the reset mark and the empty part of a bar
 const SAGE: &str = "143;175;143";
 const AMBER: &str = "212;166;90";
 const ROSE: &str = "201;138;138";
@@ -298,15 +299,15 @@ fn left(resets_at: u64) -> String {
     if m >= 60 { format!("{}h{:02}", m / 60, m % 60) } else { format!("{m}m") }
 }
 
-/// A 10-cell thin line, half cells for in-between values: 36% -> ━━━╸──────
+/// A 6-cell thin line, half cells for in-between values: 40% -> ━━╸───
 fn bar(pct: f64, fill: &str) -> String {
-    let halves = (pct.clamp(0.0, 100.0) / 5.0).round() as usize;
+    let halves = (pct.clamp(0.0, 100.0) * 12.0 / 100.0).round() as usize;
     let (full, half) = (halves / 2, halves % 2);
     format!(
         "\x1b[38;2;{fill}m{}{}\x1b[38;2;{DIM}m{}\x1b[38;2;{TEXT}m",
         "━".repeat(full),
         "╸".repeat(half),
-        "─".repeat(10 - full - half)
+        "─".repeat(6 - full - half)
     )
 }
 
