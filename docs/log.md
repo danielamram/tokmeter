@@ -18,3 +18,7 @@
 - Relayout: `Opus 5.5  ━╸────  $2.16    5h ━━╸─── ↻56m  7d ━╸────`. No `·` separators, 6-cell bars, dim cost.
 - Reset time reads `51m left`; the `↻` mark looked like a bug.
 - Handoff trigger switched to context 50% ($25 kept as backstop); amber at context 40%. Status line no longer uses `current_usage`.
+
+## 2026-12-17
+
+- Status line shows the context size in tokens after the context bar.
