@@ -247,6 +247,8 @@ struct Model {
 struct ContextWindow {
     /// Share of the window before autocompact, as Claude Code computes it.
     used_percentage: f64,
+    /// Tokens of the last request; null before the first one.
+    current_usage: Option<Usage>,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -285,7 +287,8 @@ fn statusline() {
             bar(r.seven_day.used_percentage, fill)
         )
     });
-    let ctx = bar(ctx, fill);
+    let tokens = si.context_window.current_usage.map_or(0, |u| u.context());
+    let ctx = format!("{} {}k", bar(ctx, fill), tokens / 1000);
     print!("\x1b[38;2;{TEXT}m{model}  {ctx}  \x1b[38;2;{DIM}m${usd:.2}\x1b[38;2;{TEXT}m{plan}{hint}\x1b[0m");
 }
 
